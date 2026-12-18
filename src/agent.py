@@ -16,8 +16,30 @@ SYSTEM_PROMPT = (
 
 
 def build_agent(model=None):
-    # TODO(Q4): 도메인 함수를 Tool로 등록하고 ChatOpenAI에 bind_tools로 연결한다.
-    # TODO(Q4): MessagesState를 받아 모델을 호출하고 응답 메시지를 반환하는 노드를 작성한다.
-    # TODO(Q4): 마지막 AI 응답에 tool_calls가 있으면 tools, 없으면 END를 선택한다.
-    # TODO(Q4): START → 모델, 모델 → 도구 또는 END, 도구 → 모델을 연결하고 컴파일한다.
-    raise NotImplementedError("agent.py의 LangGraph TODO를 작성하세요.")
+    # 도메인 함수를 Tool로 등록하고 ChatOpenAI에 bind_tools로 연결한다.
+    langchain_tools = [tool(fn) for fn in DOMAIN_TOOLS]
+    if model is None:
+        model = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+    model = model.bind_tools(langchain_tools)
+
+    # 모델 노드: 상태의 대화 앞에 시스템 프롬프트를 붙여 모델을 호출하고, 응답만 돌려준다.
+    # MessagesState의 add_messages 리듀서가 응답을 기존 messages에 덧붙인다.
+    def call_model(state: MessagesState):
+        response = model.invoke([SystemMessage(content=SYSTEM_PROMPT), *state["messages"]])
+        return {"messages": [response]}
+
+    # 분기: 마지막 AI 응답에 tool_calls가 있으면 tools, 없으면 END.
+    def should_continue(state: MessagesState):
+        last = state["messages"][-1]
+        if isinstance(last, AIMessage) and last.tool_calls:
+            return "tools"
+        return END
+
+    # START → model → (tools → model | END)
+    graph = StateGraph(MessagesState)
+    graph.add_node("model", call_model)
+    graph.add_node("tools", ToolNode(langchain_tools))
+    graph.add_edge(START, "model")
+    graph.add_conditional_edges("model", should_continue, ["tools", END])
+    graph.add_edge("tools", "model")
+    return graph.compile()
