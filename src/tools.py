@@ -1,5 +1,7 @@
 from storage import load_data, save_data
 
+STATUSES = ("TODO", "IN_PROGRESS", "DONE")
+TRANSITIONS = {("TODO", "IN_PROGRESS"), ("IN_PROGRESS", "DONE")}
 
 def success(**data):
     return {"ok": True, "data": data}
@@ -26,20 +28,64 @@ def next_id(records, prefix):
 
 def list_issues(project_id: str, status: str | None = None) -> dict:
     """프로젝트의 이슈 목록을 조회하며 상태를 선택해 필터링할 수 있다."""
-    # TODO(Q1): 프로젝트를 확인하고 해당 프로젝트의 이슈를 상태 조건으로 필터링한다.
-    raise NotImplementedError("list_issues 구현 필요")
+    
+    data = load_data()
+
+    if not find(data["projects"], project_id):
+        return failure("NOT_FOUND", "프로젝트를 찾을 수 없습니다.")
+    if status is not None and status not in STATUSES:
+        return failure("INVALID_INPUT", f"상태는 {', '.join(STATUSES)} 중 하나여야 합니다.")
+    issues = [issue for issue in data["issues"] if issue["project_id"] == project_id]
+    if status is not None:
+        issues = [issue for issue in issues if issue["status"] == status]
+    
+    return success(issues=issues)
 
 
 def create_issue(project_id: str, title: str, priority: str) -> dict:
     """프로젝트에 TODO 이슈를 등록한다. 우선순위는 LOW, MEDIUM, HIGH다."""
-    # TODO(Q2): 프로젝트·제목·우선순위를 확인하고 TODO 이슈 한 건을 저장한다.
-    raise NotImplementedError("create_issue 구현 필요")
+    
+    data = load_data()
+    
+    if not find(data["projects"], project_id):
+        return failure("NOT_FOUND", "프로젝트를 찾을 수 없습니다.")
+    if not valid_text(title):
+        return failure("INVALID_INPUT", "제목은 비어 있을 수 없습니다.")
+    if priority not in ("LOW", "MEDIUM", "HIGH"):
+        return failure("INVALID_INPUT", "우선순위는 LOW, MEDIUM, HIGH 중 하나여야 합니다.")
+    
+    issue = {"id": next_id(data["issues"], "ISSUE"), "project_id": project_id, "title": title, "priority": priority, "status": "TODO"}
+    data["issues"].append(issue)
+
+    save_data(data)
+
+    return success(issue=issue)
 
 
 def update_issue_status(issue_id: str, new_status: str) -> dict:
     """이슈 상태를 TODO에서 IN_PROGRESS, IN_PROGRESS에서 DONE으로 진행한다."""
-    # TODO(Q3): 순방향 인접 전이인지 검증하고 해당 이슈만 변경한다.
-    raise NotImplementedError("update_issue_status 구현 필요")
+    
+    data = load_data()
+    issue = find(data["issues"], issue_id)
+    
+    if not issue:
+        return failure("NOT_FOUND", "이슈를 찾을 수 없습니다.")
+    if new_status not in STATUSES:
+        return failure("INVALID_INPUT", f"상태는 {', '.join(STATUSES)} 중 하나여야 합니다.")
+
+    previous_status = issue["status"]
+    result = success(issue_id=issue_id, previous_status=previous_status, new_status=new_status)
+    if previous_status == new_status:
+        return result  # 같은 상태: 성공, 저장하지 않음
+    if (previous_status, new_status) not in TRANSITIONS:
+        return failure("INVALID_TRANSITION",
+                       f"{previous_status}에서 {new_status}로 변경할 수 없습니다.")
+
+    issue["status"] = new_status
+    
+    save_data(data)
+    
+    return result
 
 
 DOMAIN_TOOLS = (list_issues, create_issue, update_issue_status)
