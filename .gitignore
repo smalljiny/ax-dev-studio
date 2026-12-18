@@ -7,7 +7,7 @@ __pycache__/
 *.pyc
 
 # 실행 중 생성되는 데이터 (python storage.py로 초기화)
-**/data/state.json
+**/data/projects.json
 
 # macOS
 .DS_Store
