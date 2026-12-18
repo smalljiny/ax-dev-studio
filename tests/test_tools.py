@@ -39,6 +39,25 @@ def assert_failure(result, code):
 
 
 # ---------------------------------------------------------------------------
+# 초기 데이터
+# ---------------------------------------------------------------------------
+
+
+def test_initial_data_matches_evaluation(saved_data):
+    """EVALUATION.md 초기값: PROJ-001 학습 관리 서비스와 이슈 3건."""
+    data = saved_data()
+
+    assert data["projects"] == [{"id": "PROJ-001", "name": "학습 관리 서비스"}]
+    assert [
+        (i["id"], i["project_id"], i["title"], i["status"], i["priority"]) for i in data["issues"]
+    ] == [
+        ("ISSUE-001", "PROJ-001", "로그인 요구사항", "TODO", "HIGH"),
+        ("ISSUE-002", "PROJ-001", "출석 화면", "IN_PROGRESS", "MEDIUM"),
+        ("ISSUE-003", "PROJ-001", "초기 화면", "DONE", "LOW"),
+    ]
+
+
+# ---------------------------------------------------------------------------
 # list_issues
 # ---------------------------------------------------------------------------
 
@@ -95,6 +114,7 @@ class TestListIssues:
         list_issues("PROJ-001")
         list_issues("PROJ-001", "DONE")
         list_issues("PROJ-999")
+        list_issues("PROJ-001", "CANCELLED")
 
         assert saved_data() == before
 
