@@ -1,0 +1,16 @@
+# 비밀 값
+.env
+
+# Python 가상환경과 캐시
+.venv/
+__pycache__/
+*.pyc
+
+# 실행 중 생성되는 데이터 (python storage.py로 초기화)
+**/data/state.json
+
+# macOS
+.DS_Store
+
+# 교육 키트 원본 (배포 자료, 공개 저장소에 올리지 않음)
+docs/reference/
