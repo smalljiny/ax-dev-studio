@@ -16,3 +16,5 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["live: 실제 OpenAI API를 호출하는 평가 (uv run pytest -m live)"]
+addopts = "-m 'not live'"
