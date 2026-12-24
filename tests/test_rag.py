@@ -4,6 +4,7 @@
 """
 
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -326,3 +327,84 @@ def test_rerank_rejects_a_score_count_that_differs_from_the_candidates():
 
     with pytest.raises(ValueError):
         rag.rerank("잠긴 계정", candidates("A", "B"), ShortRanker())
+
+
+# --- Q4: build_search_tool ---
+
+
+@pytest.fixture
+def search_setup(monkeypatch):
+    """색인, 리랭커, 검색 그래프를 가짜로 바꾸고 사용 기록을 돌려준다.
+
+    검색 그래프의 재검색 로직은 Q5에서 구현하므로 여기서는 한 번 검색한 결과를 그대로 돌려준다.
+    """
+    log = SimpleNamespace(indexes=[], rankers=0, reviews=[], states=[])
+
+    def build_index(directory):
+        log.indexes.append(directory)
+        found = candidates("빈 비밀번호", "잠긴 계정")
+        return FakeRetriever(*found), FakeRetriever(*found)
+
+    def cross_encoder(**options):
+        log.rankers += 1
+        return FakeRanker({"빈 비밀번호": 0.1, "잠긴 계정": 0.9})
+
+    def build_search_graph(retrieve, review):
+        log.reviews.append(review)
+
+        def invoke(state, *args, **kwargs):
+            log.states.append(dict(state))
+            evidence = retrieve(state["query"])
+            return {**state, "evidence": evidence,
+                    "result": {"status": "found", "evidence": evidence, "rewrites": 0}}
+
+        return SimpleNamespace(invoke=invoke)
+
+    monkeypatch.setattr(rag, "build_index", build_index)
+    monkeypatch.setattr(rag, "HuggingFaceCrossEncoder", cross_encoder)
+    monkeypatch.setattr(rag, "build_search_graph", build_search_graph)
+    return log
+
+
+def test_search_tool_name_matches_the_name_agent_v2_looks_for():
+    # agent_v2의 route_model과 allowed_citations가 이 이름으로 문서 검색 결과를 찾는다.
+    assert rag.build_search_tool(review=None).name == "search_documents"
+
+
+def test_search_tool_returns_only_the_graph_result_as_json(search_setup, tmp_path):
+    search = rag.build_search_tool(review=None, directory=tmp_path)
+
+    output = search.invoke({"query": "잠긴 계정"})
+
+    assert json.loads(output) == {
+        "status": "found",
+        "evidence": [{"text": "잠긴 계정", "source": "잠긴 계정.pdf", "page": 2},
+                     {"text": "빈 비밀번호", "source": "빈 비밀번호.pdf", "page": 1}],
+        "rewrites": 0,
+    }
+    assert "잠긴 계정" in output  # 한글을 유니코드 이스케이프로 바꾸지 않는다.
+
+
+def test_search_tool_starts_every_search_from_the_original_query(search_setup, tmp_path):
+    def review(question, query, evidence):
+        raise AssertionError("가짜 그래프는 review를 호출하지 않는다.")
+
+    search = rag.build_search_tool(review, directory=tmp_path)
+    search.invoke({"query": "첫 질문"})
+    search.invoke({"query": "다음 질문"})
+
+    assert search_setup.states == [
+        {"original": "첫 질문", "query": "첫 질문", "rewrites": 0},
+        {"original": "다음 질문", "query": "다음 질문", "rewrites": 0},
+    ]
+    assert all(used is review for used in search_setup.reviews)
+
+
+def test_search_tool_prepares_the_index_and_ranker_once_on_first_use(search_setup, tmp_path):
+    search = rag.build_search_tool(review=None, directory=tmp_path)
+    assert (search_setup.indexes, search_setup.rankers) == ([], 0)
+
+    search.invoke({"query": "첫 질문"})
+    search.invoke({"query": "다음 질문"})
+
+    assert (search_setup.indexes, search_setup.rankers) == ([tmp_path], 1)

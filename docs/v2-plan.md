@@ -24,8 +24,8 @@ uv run pytest -m live             # 실제 API 평가
 - [x] 의존성 추가, 모델을 `gpt-6-luna`로 변경
 - [x] Q1 PDF 인덱싱
 - [x] Q2 Hybrid Search
-- [ ] **Q3 리랭킹 ← 지금 red**
-- [ ] Q4 도구 연결
+- [x] Q3 리랭킹 (실제 리랭커 확인은 남음)
+- [ ] **Q4 도구 연결 ← 지금 red**
 - [ ] Q5 근거 검증
 - [ ] Q6 평가와 제출
 
@@ -46,12 +46,12 @@ uv run pytest -m live             # 실제 API 평가
 
 대상: `src/rag.py`의 `rerank`
 
-- [ ] red: 가짜 ranker로 테스트
+- [x] red: 가짜 ranker로 테스트
   - (질문, 청크 본문) 쌍을 ranker에 넘긴다
   - 점수가 높은 순으로 최대 `limit`개, 후보가 더 적으면 있는 만큼 반환한다
   - 결과마다 `text`, `source`, `page`가 있다
-  - 후보가 없으면 빈 목록을 반환한다
-- [ ] green, 커밋
+  - 후보가 없거나 `limit`이 0 이하면 점수를 계산하지 않고 빈 목록을 반환한다
+- [x] green, 커밋
 - [ ] 실제 리랭커 `BAAI/bge-reranker-v2-m3`를 내려받아 동작 확인 (용량이 커서 미리 받아 둔다)
 
 완료 기준: 상위 결과마다 본문, 파일명, 페이지가 있다.
@@ -60,8 +60,8 @@ uv run pytest -m live             # 실제 API 평가
 
 대상: `src/agent_v2.py`, `src/rag.py`의 `build_search_tool`
 
-- [ ] 준비: 키트의 `agent_v2.py`, `run_v2.py`를 `src/`로 복사하고, `run_v2.py`의 `.env` 경로를 프로젝트 루트로 수정
-- [ ] red: 대본 모델(`tests/test_agent.py`의 `ScriptedModel` 방식)로 테스트
+- [x] 준비: 키트의 `agent_v2.py`, `run_v2.py`를 `src/`로 복사하고, `run_v2.py`의 `.env` 경로를 프로젝트 루트로 수정
+- [x] red: 대본 모델(`tests/test_agent.py`의 `ScriptedModel` 방식)로 테스트
   - V1 도구 3개와 `search_documents`를 연결하고 병렬 호출을 끈다
   - 시스템 메시지와 대화가 모델에 전달되고, 도구 실행 뒤 모델을 다시 호출한다
   - 분기: 도구 호출이 있으면 도구 실행, 문서를 검색했으면 초안 검증, 그 외에는 종료
