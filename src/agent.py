@@ -19,7 +19,7 @@ def build_agent(model=None):
     # 도메인 함수를 Tool로 등록하고 ChatOpenAI에 bind_tools로 연결한다.
     langchain_tools = [tool(fn) for fn in DOMAIN_TOOLS]
     if model is None:
-        model = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+        model = ChatOpenAI(model="gpt-6-luna", use_responses_api=True, reasoning_effort="low")
     model = model.bind_tools(langchain_tools)
 
     # 모델 노드: 상태의 대화 앞에 시스템 프롬프트를 붙여 모델을 호출하고, 응답만 돌려준다.
