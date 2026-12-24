@@ -309,3 +309,20 @@ def test_rerank_without_candidates_gives_an_empty_list_without_scoring():
 
     assert rag.rerank("잠긴 계정", [], ranker) == []
     assert ranker.calls == 0
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_rerank_with_non_positive_limit_gives_an_empty_list_without_scoring(limit):
+    ranker = FakeRanker({"A": 0.1, "B": 0.9})
+
+    assert rag.rerank("잠긴 계정", candidates("A", "B"), ranker, limit=limit) == []
+    assert ranker.calls == 0
+
+
+def test_rerank_rejects_a_score_count_that_differs_from_the_candidates():
+    class ShortRanker:
+        def score(self, pairs):
+            return np.array([0.5], dtype=np.float32)
+
+    with pytest.raises(ValueError):
+        rag.rerank("잠긴 계정", candidates("A", "B"), ShortRanker())

@@ -76,11 +76,19 @@ def hybrid_search(query, vector, keyword):
     merged.sort(key=lambda x: -x[0])
     return [doc for _, doc in merged]
 
+
 def rerank(query, candidates, ranker, limit=3):
     """Cross-Encoder 점수로 재정렬하고 근거와 출처를 반환한다."""
-    # TODO(Q3): 질문·청크 쌍을 점수화하고 text, source, page가 담긴 상위 근거를 반환한다.
-    raise NotImplementedError('Q3 구현 필요')
+    # 질문·청크 쌍을 점수화하고 text, source, page가 담긴 상위 근거를 반환한다.
+    if not candidates or limit <= 0:
+        return []
+    pairs = [(query, doc.page_content) for doc in candidates]
+    scores = ranker.score(pairs)
 
+    scored_candidates = list(zip(scores, candidates, strict=True))
+    scored_candidates.sort(key=lambda x: -x[0])
+    return [{"text": doc.page_content, "source": doc.metadata["source"], "page": doc.metadata["page"]}
+            for _, doc in scored_candidates[:limit]]
 
 
 def build_search_tool(review, directory=DOCUMENTS):
