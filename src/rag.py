@@ -19,6 +19,7 @@ EMBEDDING_MODEL = "text-embedding-3-small"
 RERANK_MODEL = "BAAI/bge-reranker-v2-m3"
 CHUNK_SIZE = 300
 CHUNK_OVERLAP = 50
+EVIDENCE_LIMIT = 4
 
 
 def load_chunks(directory=DOCUMENTS):
@@ -106,7 +107,7 @@ def build_search_tool(review, directory=DOCUMENTS):
         vector, keyword = index
 
         def retrieve(question):
-            return rerank(question, hybrid_search(question, vector, keyword), ranker)
+            return rerank(question, hybrid_search(question, vector, keyword), ranker, limit=EVIDENCE_LIMIT)
 
         # build_search_graph(retrieve, review)를 만들고 invoke 결과의 result를 JSON으로 반환한다.
         # 입력 상태는 original=query, query=query, rewrites=0이다.

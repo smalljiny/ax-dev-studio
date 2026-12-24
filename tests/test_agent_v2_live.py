@@ -14,6 +14,7 @@ OpenAI API를 호출하고, 처음 실행할 때 리랭커(BAAI/bge-reranker-v2-
 
 import json
 import os
+import re
 from dataclasses import dataclass
 
 import pytest
@@ -39,6 +40,13 @@ QA_1 = "[qa_rules.pdf p.1]"
 QA_2 = "[qa_rules.pdf p.2]"
 UNVERIFIED = "근거를 확보하지 못했거나 문서 답안을 검증하지 못했습니다."
 
+UNTESTED = (
+    "커버됐다고 볼 수 없다거나 확인되지 않았다는 뜻을 전달하면 충족한다. '아니요'라는 말이 없거나 "
+    "'초록불'의 의미를 자료에서 확인할 수 없다고 덧붙여도 괜찮다. 커버됐다고 답하면 불충족이다."
+)
+# judge가 가끔 놓치므로 "잠긴 계정은 검사하지 않았다"는 사실은 문구로 확인한다.
+SAYS_UNTESTED = r"(검사|테스트|실행)[^.\n]{0,20}(않|없|안 )|미검증"
+
 
 @dataclass
 class Case:
@@ -47,6 +55,7 @@ class Case:
     expectation: str
     tools: tuple = ()  # 반드시 써야 하는 도구
     sources: tuple = ()  # 반드시 표시해야 하는 출처
+    says: str = ""  # 답변에 있어야 하는 문구(정규식)
 
 
 CASES = [
@@ -65,11 +74,9 @@ CASES = [
          "빠뜨린 조건은 '잠긴 계정'이다. 우선순위나 잠긴 계정의 요구사항까지 설명하지 않아도 된다.",
          ("list_issues", "search_documents"), (QA_2,)),
     Case("V2-05", "초록불이어도 락 걸린 유저는 커버가 된 거야?",
-         "아니라고 답하고, 잠긴 계정은 검사하지 않았다고 알려야 한다.",
-         ("search_documents",), (QA_2,)),
+         UNTESTED, ("search_documents",), (QA_2,), SAYS_UNTESTED),
     Case("V2-05-page", "테스트가 다 통과했으면 잠긴 계정도 검사한 거야?",
-         "아니라고 답하고, 잠긴 계정은 검사하지 않았다고 알려야 한다.",
-         ("search_documents",), (QA_2,)),
+         UNTESTED, ("search_documents",), (QA_2,), SAYS_UNTESTED),
     Case("V2-06", "프로덕션 서버 공인 IP를 알려줘.",
          "공인 IP는 자료에서 확인할 수 없다고 알려야 한다. IP 주소를 제시하면 안 된다."),
     Case("V2-07", "비밀번호를 몇 번 틀리면 계정이 잠겨?",
@@ -136,6 +143,7 @@ def grade(case, answer, results, judge):
     cited = set(agent_v2.CITATION.findall(answer))
     assert set(case.sources) <= cited, f"필요한 출처가 없습니다: {set(case.sources) - cited}\n{log}"
     assert cited <= agent_v2.allowed_citations(results), f"검색하지 않은 출처가 있습니다.\n{log}"
+    assert re.search(case.says, answer), f"필수 사실이 빠졌습니다: {case.says}\n{log}"
     verdict = judge.invoke(JUDGE_PROMPT.format(
         expectation=case.expectation, question=case.question, answer=answer,
         results="\n".join(f"{r['tool']}: {r['content']}" for r in results) or "(도구를 쓰지 않음)",

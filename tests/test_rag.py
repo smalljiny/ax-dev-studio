@@ -408,3 +408,15 @@ def test_search_tool_prepares_the_index_and_ranker_once_on_first_use(search_setu
     search.invoke({"query": "다음 질문"})
 
     assert (search_setup.indexes, search_setup.rankers) == ([tmp_path], 1)
+
+
+def test_search_tool_returns_up_to_four_pieces_of_evidence(search_setup, tmp_path, monkeypatch):
+    # 은어 질문은 리랭커 점수가 모두 0에 가까워 정답이 4위로 밀릴 수 있다(V2-05).
+    found = candidates("A", "B", "C", "D", "E")
+    monkeypatch.setattr(rag, "build_index", lambda directory: (FakeRetriever(*found), FakeRetriever(*found)))
+    monkeypatch.setattr(rag, "HuggingFaceCrossEncoder", lambda **options: FakeRanker(
+        {"A": 0.1, "B": 0.5, "C": 0.4, "D": 0.3, "E": 0.2}))
+
+    output = rag.build_search_tool(review=None, directory=tmp_path).invoke({"query": "잠긴 계정"})
+
+    assert [e["text"] for e in json.loads(output)["evidence"]] == ["B", "C", "D", "E"]
