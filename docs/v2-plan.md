@@ -143,7 +143,7 @@ V2-05의 키트 원문("초록불이어도 락 걸린 유저는 커버가 된 �
 
 ### 제출
 
-- [ ] `README.md` 갱신: V1 완료 표시, V2 구조와 실행 방법, PDF를 `data/documents/`에 직접 넣어야 한다는 안내
-- [ ] `.env`, `.venv/`, `data/projects.json`, `data/documents/`가 커밋에 없는지 확인
+- [x] `README.md` 갱신: V1 완료 표시, V2 구조와 실행 방법, PDF를 `data/documents/`에 직접 넣어야 한다는 안내
+- [x] `.env`, `.venv/`, `data/projects.json`, `data/documents/`가 커밋에 없는지 확인
 - [ ] `feature/v2`를 푸시하고 `develop`으로 PR 생성 (과제의 `v2` 브랜치에 해당)
 - [ ] 과제 페이지의 체크리스트 표시
