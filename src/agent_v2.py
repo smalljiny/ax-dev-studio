@@ -80,17 +80,23 @@ def route_review(state):
 
 def build_workflow(model, reviewer, document_tool):
     tools = [*(tool(function) for function in DOMAIN_TOOLS), document_tool]
-    # TODO(Q4): 모델에 도구를 바인딩하고 병렬 도구 호출을 끈다.
-    bound_model = None
+    # 모델에 도구를 바인딩하고 병렬 도구 호출을 끈다.
+    bound_model = model.bind_tools(tools, parallel_tool_calls=False)
     tool_node = ToolNode(tools)
 
     def call_model(state):
-        # TODO(Q4): 도구를 바인딩한 모델에 시스템 메시지와 state 메시지를 전달한다.
-        raise NotImplementedError('Q4 구현 필요')
+        # 도구를 바인딩한 모델에 시스템 메시지와 state 메시지를 전달한다.
+        response = bound_model.invoke([SystemMessage(content=PROMPT), *state["messages"]])
+        return {"messages": [response]}
 
     def route_model(state):
-        # TODO(Q4): 도구 호출이 있으면 tools, 문서 결과가 있으면 draft, 그 외 finish를 반환한다.
-        raise NotImplementedError('Q4 구현 필요')
+        # 도구 호출이 있으면 tools, 문서 결과가 있으면 draft, 그 외 finish를 반환한다.
+        if state["messages"][-1].tool_calls:
+            return "tools"
+        if any(isinstance(message, ToolMessage) and message.name == "search_documents"
+               for message in state["messages"]):
+            return "draft"
+        return "finish"
 
     def capture_draft(state):
         return {"draft": state["messages"][-1].text, "revisions": 0}
@@ -118,7 +124,10 @@ def build_workflow(model, reviewer, document_tool):
     graph.add_node("finish", finish)
     graph.add_node("unverified", unverified)
     graph.add_edge(START, "model")
-    # TODO(Q4): model의 조건부 엣지를 tools, capture, finish에 연결한다.
+    # model의 조건부 엣지를 tools, capture, finish에 연결한다.
+    graph.add_conditional_edges("model", route_model, {
+        "tools": "tools", "draft": "capture", "finish": "finish",
+    })
     graph.add_edge("tools", "model")
     graph.add_edge("capture", "validate")
     # TODO(Q5): validate의 결과를 finish, revise, unverified로 연결한다.
