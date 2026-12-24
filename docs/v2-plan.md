@@ -26,7 +26,7 @@ uv run pytest -m live             # 실제 API 평가
 - [x] Q2 Hybrid Search
 - [x] Q3 리랭킹 (실제 리랭커 확인은 남음)
 - [x] Q4 도구 연결 (실제 모델의 도구 선택은 Q5 뒤에 확인)
-- [ ] **Q5 근거 검증 ← 지금 red**
+- [x] Q5 근거 검증
 - [ ] Q6 평가와 제출
 
 ## 1. Q2 Hybrid Search
@@ -86,8 +86,8 @@ uv run pytest -m live             # 실제 API 평가
   - 첫 검색 실패, 두 번째 성공이면 `found`, `rewrites`는 1
   - 두 번째도 실패하면 `insufficient`로 끝난다
   - 새 검색어가 이전과 같거나 비어 있으면 재검색하지 않고 끝난다
-- [ ] green: `route_search`, `rewrite`
-- [ ] 커밋
+- [x] green: `route_search`, `rewrite`
+- [x] 커밋
 
 ### 4-2. 답변 검증과 수정 (`src/agent_v2.py`)
 
@@ -98,8 +98,8 @@ uv run pytest -m live             # 실제 API 평가
   - 수정할 때 도구를 다시 호출하지 않고 기존 결과만 쓴다
   - 근거가 없는 질문에 "확인 불가"라고 답하면 출처가 없어도 합격이다 (V2-06, V2-07). 추측이나 가짜 출처는 불합격이다
   - 출처 오류와 내용 오류가 겹치면 이유를 모두 전달한다
-- [ ] green: `check_answer`, `route_review`, `revise`, 조건부 엣지
-- [ ] 커밋
+- [x] green: `check_answer`, `route_review`, `revise`, 조건부 엣지
+- [x] 커밋
 
 완료 기준: 재검색과 답변 수정은 각각 최대 한 번이고, 수정 중에는 도구를 호출하지 않는다.
 
