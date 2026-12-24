@@ -163,3 +163,71 @@ def test_build_index_handles_fewer_than_six_chunks(tmp_path, monkeypatch, make_i
     assert len(vector.vectorstore.get()["ids"]) == 2
     assert len(vector.invoke("잠긴 계정")) == 2
     assert len(keyword.invoke("잠긴 계정")) == 2
+
+
+# --- Q2: hybrid_search ---
+
+
+class FakeRetriever:
+    """정해 둔 순서대로 청크를 돌려주고 받은 검색어를 기록한다."""
+
+    def __init__(self, *chunks):
+        self.chunks = list(chunks)
+        self.queries = []
+
+    def invoke(self, query):
+        self.queries.append(query)
+        return list(self.chunks)
+
+
+def chunk(chunk_id, text=None):
+    # 두 검색기는 같은 청크를 서로 다른 객체로 돌려주므로 매번 새로 만든다.
+    return Document(page_content=text or f"{chunk_id} 본문",
+                    metadata={"source": "a.pdf", "page": 1, "chunk_id": chunk_id})
+
+
+def hybrid_ids(vector, keyword):
+    return [c.metadata["chunk_id"] for c in rag.hybrid_search("잠긴 계정", vector, keyword)]
+
+
+def test_hybrid_search_sends_the_same_query_to_both_retrievers():
+    vector, keyword = FakeRetriever(chunk("A")), FakeRetriever(chunk("B"))
+
+    rag.hybrid_search("잠긴 계정", vector, keyword)
+
+    assert vector.queries == keyword.queries == ["잠긴 계정"]
+
+
+def test_chunk_found_by_both_retrievers_beats_single_first_places():
+    # 역순위 점수 1/(60+순위): B는 1/62+1/62, A와 C는 1/61
+    assert hybrid_ids(FakeRetriever(chunk("A"), chunk("B")),
+                      FakeRetriever(chunk("C"), chunk("B")))[0] == "B"
+
+
+def test_scores_are_summed_and_sorted_without_duplicates():
+    # A 1/61+1/62 > C 1/63+1/61 > B 1/62 > D 1/63
+    assert hybrid_ids(FakeRetriever(chunk("A"), chunk("B"), chunk("C")),
+                      FakeRetriever(chunk("C"), chunk("A"), chunk("D"))) == ["A", "C", "B", "D"]
+
+
+@pytest.mark.parametrize("vector_ids, keyword_ids", [("ABC", ""), ("", "ABC")])
+def test_order_is_kept_when_only_one_retriever_finds_chunks(vector_ids, keyword_ids):
+    assert hybrid_ids(FakeRetriever(*map(chunk, vector_ids)),
+                      FakeRetriever(*map(chunk, keyword_ids))) == ["A", "B", "C"]
+
+
+def test_chunks_with_the_same_text_but_different_ids_stay_separate():
+    ids = hybrid_ids(FakeRetriever(chunk("A", "같은 본문")), FakeRetriever(chunk("B", "같은 본문")))
+
+    assert sorted(ids) == ["A", "B"]
+
+
+def test_merged_chunks_keep_their_text_and_source():
+    [merged] = rag.hybrid_search("잠긴 계정", FakeRetriever(chunk("A")), FakeRetriever(chunk("A")))
+
+    assert merged.page_content == "A 본문"
+    assert merged.metadata == {"source": "a.pdf", "page": 1, "chunk_id": "A"}
+
+
+def test_no_results_from_either_retriever_gives_an_empty_list():
+    assert rag.hybrid_search("잠긴 계정", FakeRetriever(), FakeRetriever()) == []
