@@ -3,6 +3,9 @@
 교육용 PDF는 배포 자료라 git에 없다. data/documents/에 PDF가 없으면 해당 테스트는 건너뛴다.
 """
 
+import json
+
+import numpy as np
 import pytest
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
@@ -231,3 +234,78 @@ def test_merged_chunks_keep_their_text_and_source():
 
 def test_no_results_from_either_retriever_gives_an_empty_list():
     assert rag.hybrid_search("잠긴 계정", FakeRetriever(), FakeRetriever()) == []
+
+
+# --- Q3: rerank ---
+
+
+class FakeRanker:
+    """본문마다 정해 둔 점수를 돌려주고 받은 쌍과 호출 횟수를 기록한다.
+
+    실제 HuggingFaceCrossEncoder처럼 numpy float32 배열을 돌려준다.
+    """
+
+    def __init__(self, scores):
+        self.scores = scores
+        self.pairs = []
+        self.calls = 0
+
+    def score(self, pairs):
+        self.calls += 1
+        self.pairs.extend(tuple(pair) for pair in pairs)
+        return np.array([self.scores[text] for _, text in pairs], dtype=np.float32)
+
+
+def candidates(*texts):
+    return [Document(page_content=text,
+                     metadata={"source": f"{text}.pdf", "page": page, "chunk_id": f"{text}:p{page}"})
+            for page, text in enumerate(texts, start=1)]
+
+
+def reranked_texts(scores, **options):
+    evidence = rag.rerank("잠긴 계정", candidates(*scores), FakeRanker(scores), **options)
+    return [item["text"] for item in evidence]
+
+
+def test_rerank_scores_all_question_and_text_pairs_in_one_call():
+    ranker = FakeRanker({"A": 0.1, "B": 0.2})
+
+    rag.rerank("잠긴 계정", candidates("A", "B"), ranker)
+
+    assert ranker.pairs == [("잠긴 계정", "A"), ("잠긴 계정", "B")]
+    assert ranker.calls == 1
+
+
+def test_rerank_returns_the_top_three_by_score_by_default():
+    assert reranked_texts({"A": 0.1, "B": 0.9, "C": 0.5, "D": 0.7}) == ["B", "D", "C"]
+
+
+@pytest.mark.parametrize("limit, expected", [(1, ["B"]), (4, ["B", "D", "C", "A"]), (10, ["B", "D", "C", "A"])])
+def test_rerank_returns_at_most_limit_items(limit, expected):
+    assert reranked_texts({"A": 0.1, "B": 0.9, "C": 0.5, "D": 0.7}, limit=limit) == expected
+
+
+def test_rerank_keeps_candidates_with_negative_scores():
+    # Cross-Encoder 점수는 음수일 수 있다. 관련성 판정은 Q5의 검색 그래프가 맡는다.
+    assert reranked_texts({"A": -9.0, "B": -1.0}) == ["B", "A"]
+
+
+def test_rerank_accepts_tied_scores():
+    assert sorted(reranked_texts({"A": 0.5, "B": 0.5})) == ["A", "B"]
+
+
+def test_rerank_evidence_has_text_source_and_page_and_is_json_ready():
+    scores = {"A": 0.1, "B": 0.9}
+
+    evidence = rag.rerank("잠긴 계정", candidates("A", "B"), FakeRanker(scores))
+
+    # Q4의 search_documents가 JSON으로 내보내므로 왕복한 값으로 확인한다.
+    restored = json.loads(json.dumps(evidence, ensure_ascii=False))
+    assert [(e["text"], e["source"], e["page"]) for e in restored] == [("B", "B.pdf", 2), ("A", "A.pdf", 1)]
+
+
+def test_rerank_without_candidates_gives_an_empty_list_without_scoring():
+    ranker = FakeRanker({})
+
+    assert rag.rerank("잠긴 계정", [], ranker) == []
+    assert ranker.calls == 0
